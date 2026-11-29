@@ -48,40 +48,26 @@ export interface PendingInvite {
   requesterTypeId: LptTypeId | null;
 }
 
-/** 초대 코드에 해당하는 요청 정보를 조회한다 (아직 수락 전) */
+/** 초대 코드에 해당하는 요청 정보를 조회한다 (아직 수락 전). RLS 때문에 RPC로 조회한다. */
 export async function getPendingInvite(inviteCode: string): Promise<PendingInvite | null> {
   const supabase = getSupabaseClient();
-  const { data: invite } = await supabase
-    .from("friendships")
-    .select("requester_id, status, addressee_id")
-    .eq("invite_code", inviteCode)
-    .maybeSingle();
-
-  if (!invite || invite.status !== "pending" || invite.addressee_id) return null;
-
-  const { data: profile } = await supabase
-    .from("user_profiles")
-    .select("nickname, lpt_type_id")
-    .eq("user_id", invite.requester_id)
-    .maybeSingle();
-
+  const { data, error } = await supabase.rpc("get_friend_invite", { p_code: inviteCode });
+  if (error) throw error;
+  const row = (data as { requester_nickname: string; requester_type_id: string | null }[] | null)?.[0];
+  if (!row) return null;
   return {
-    requesterNickname: profile?.nickname ?? "친구",
-    requesterTypeId: (profile?.lpt_type_id as LptTypeId) ?? null,
+    requesterNickname: row.requester_nickname ?? "친구",
+    requesterTypeId: (row.requester_type_id as LptTypeId) ?? null,
   };
 }
 
-/** 초대를 수락해 친구 관계를 맺는다 */
+/** 초대를 수락해 친구 관계를 맺는다 (실제로 수락되지 않으면 예외) */
 export async function acceptFriendInvite(inviteCode: string): Promise<void> {
   const supabase = getSupabaseClient();
-  const userId = await requireUserId();
-
-  const { error } = await supabase
-    .from("friendships")
-    .update({ addressee_id: userId, status: "accepted", accepted_at: new Date().toISOString() })
-    .eq("invite_code", inviteCode);
-
+  await requireUserId();
+  const { data, error } = await supabase.rpc("accept_friend_invite", { p_code: inviteCode });
   if (error) throw error;
+  if (data !== true) throw new Error("이미 사용됐거나 유효하지 않은 초대입니다.");
 }
 
 /** 내 친구 목록(수락 완료된 관계만)을 가져온다 */
@@ -118,11 +104,15 @@ export async function getFriendsList(): Promise<Friend[]> {
     xp: number;
     stats: GrowthStats | null;
   }
-  return ((profiles ?? []) as ProfileRow[]).map((p) => ({
-    userId: p.user_id,
-    nickname: p.nickname,
-    lptTypeId: p.lpt_type_id as LptTypeId | null,
-    xp: p.xp,
-    stats: p.stats,
-  }));
+  const byId = new Map(((profiles ?? []) as ProfileRow[]).map((p) => [p.user_id, p]));
+  return Array.from(new Set(friendIds)).map((id) => {
+    const p = byId.get(id);
+    return {
+      userId: id,
+      nickname: p?.nickname ?? "친구",
+      lptTypeId: (p?.lpt_type_id as LptTypeId | null) ?? null,
+      xp: p?.xp ?? 0,
+      stats: p?.stats ?? null,
+    };
+  });
 }
