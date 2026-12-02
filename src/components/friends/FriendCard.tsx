@@ -8,9 +8,11 @@ import { LptTypeId } from "@/types/lpt";
 interface FriendCardProps {
   friend: Friend;
   myTypeId: LptTypeId | null;
+  /** 이 친구가 나에게 궁합 보기를 허용했는지 (생년월일 입력 없이 자동 궁합) */
+  canAutoCompat?: boolean;
 }
 
-export function FriendCard({ friend, myTypeId }: FriendCardProps) {
+export function FriendCard({ friend, myTypeId, canAutoCompat = false }: FriendCardProps) {
   const friendTypeMeta = friend.lptTypeId ? getLptTypeMeta(friend.lptTypeId) : undefined;
   const sameType = !!myTypeId && myTypeId === friend.lptTypeId;
   const compat =
@@ -39,12 +41,26 @@ export function FriendCard({ friend, myTypeId }: FriendCardProps) {
         </div>
       )}
 
-      <Link
-        href="/compatibility"
-        className="mt-3 inline-block text-xs text-fate underline underline-offset-2"
-      >
-        정밀 궁합 보기 (생년월일시 기반)
-      </Link>
+      {canAutoCompat ? (
+        <Link
+          href={`/compatibility?friend=${friend.userId}`}
+          className="mt-3 inline-block text-xs text-fate underline underline-offset-2"
+        >
+          {friend.nickname}님과의 궁합 바로 보기
+        </Link>
+      ) : (
+        <>
+          <Link
+            href="/compatibility"
+            className="mt-3 inline-block text-xs text-fate underline underline-offset-2"
+          >
+            정밀 궁합 보기 (생년월일시 직접 입력)
+          </Link>
+          <p className="mt-1 text-xs text-muted">
+            친구가 궁합 보기를 허용하면 생년월일 없이 바로 볼 수 있어요.
+          </p>
+        </>
+      )}
     </Card>
   );
 }

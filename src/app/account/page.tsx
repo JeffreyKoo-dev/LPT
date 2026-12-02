@@ -23,6 +23,8 @@ import { checkNicknameLocally } from "@/lib/contentModeration";
 import { checkContentWithAi } from "@/lib/moderationApi";
 import { updateNickname, exportMyData, deleteMyAccount } from "@/lib/account";
 import { getWalletBalances, getWalletTransactions, WalletTransaction } from "@/lib/wallet";
+import { getFriendsList, Friend } from "@/lib/friends";
+import { listMyCompatAllowed, allowCompat, revokeCompat } from "@/lib/compatAccess";
 import { listMySharedProfiles, revokeSharedProfile, MySharedLink } from "@/lib/publicShare";
 import { getStorage, STORAGE_KEYS } from "@/lib/storage";
 import { BasicInfo } from "@/types/user";
@@ -74,6 +76,7 @@ export default function AccountPage() {
       <WalletSummarySection />
       <LinkedIdentitiesSection />
       <NotificationSection />
+      <CompatAllowSection />
       <SharedLinksSection />
       <DataExportSection />
       <DangerZoneSection />
@@ -419,6 +422,102 @@ function SharedLinksSection() {
           ))}
         </div>
       )}
+    </Card>
+  );
+}
+
+/** 궁합 보기 허용 목록 — 허용한 친구는 내 생년월일 입력 없이 나와의 궁합을 볼 수 있다 */
+function CompatAllowSection() {
+  const [friends, setFriends] = useState<Friend[] | null>(null);
+  const [allowed, setAllowed] = useState<Set<string>>(new Set());
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    Promise.all([getFriendsList(), listMyCompatAllowed()])
+      .then(([f, a]) => {
+        setFriends(f);
+        setAllowed(new Set(a));
+      })
+      .catch(() => setFriends([]));
+  }, []);
+
+  async function toggle(friendId: string, allow: boolean) {
+    setBusyId(friendId);
+    setError(null);
+    try {
+      if (allow) await allowCompat(friendId);
+      else await revokeCompat(friendId);
+      setAllowed((prev) => {
+        const next = new Set(prev);
+        if (allow) next.add(friendId);
+        else next.delete(friendId);
+        return next;
+      });
+    } catch {
+      setError("변경에 실패했어요. 잠시 후 다시 시도해주세요.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  if (friends === null) return null;
+
+  const allowedFriends = friends.filter((f) => allowed.has(f.userId));
+  const addable = friends.filter((f) => !allowed.has(f.userId));
+
+  return (
+    <Card className="mt-6">
+      <CardTitle>궁합 보기 허용 목록</CardTitle>
+      <CardDescription className="mt-1">
+        여기에 추가한 친구는 생년월일을 입력하지 않아도 나와의 궁합을 볼 수 있어요. 공유되는 것은 사주 원국
+        (네 기둥·오행 분포)뿐이며 생년월일시 원본은 전달되지 않아요. 언제든 삭제할 수 있어요.
+      </CardDescription>
+
+      {friends.length === 0 ? (
+        <p className="mt-4 text-sm text-muted">아직 친구가 없어요. 친구를 먼저 초대해보세요.</p>
+      ) : (
+        <>
+          <p className="mt-4 text-xs font-medium text-muted">허용한 친구 ({allowedFriends.length})</p>
+          {allowedFriends.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">허용한 친구가 없어요.</p>
+          ) : (
+            <div className="mt-2 flex flex-col gap-2">
+              {allowedFriends.map((f) => (
+                <div
+                  key={f.userId}
+                  className="flex items-center justify-between rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm"
+                >
+                  <span className="text-foreground">{f.nickname}</span>
+                  <Button variant="ghost" onClick={() => toggle(f.userId, false)} disabled={busyId === f.userId}>
+                    삭제
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <p className="mt-5 text-xs font-medium text-muted">추가할 수 있는 친구 ({addable.length})</p>
+          {addable.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">모든 친구를 허용했어요.</p>
+          ) : (
+            <div className="mt-2 flex flex-col gap-2">
+              {addable.map((f) => (
+                <div
+                  key={f.userId}
+                  className="flex items-center justify-between rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm"
+                >
+                  <span className="text-foreground">{f.nickname}</span>
+                  <Button variant="secondary" onClick={() => toggle(f.userId, true)} disabled={busyId === f.userId}>
+                    추가
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {error && <InlineError>{error}</InlineError>}
     </Card>
   );
 }

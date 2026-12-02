@@ -11,6 +11,7 @@ import { FriendCard } from "@/components/friends/FriendCard";
 import { useGrowthSession } from "@/lib/useGrowthSession";
 import { useRequireLogin } from "@/lib/useRequireLogin";
 import { createFriendInvite, getFriendsList, Friend } from "@/lib/friends";
+import { listCompatAllowedToMe } from "@/lib/compatAccess";
 import { useRouter } from "next/navigation";
 import { PageHeading } from "@/components/common/PageHeading";
 
@@ -20,6 +21,7 @@ export default function FriendsPage() {
   const session = useGrowthSession();
 
   const [friends, setFriends] = useState<Friend[] | null>(null);
+  const [allowedToMe, setAllowedToMe] = useState<Set<string>>(new Set());
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [inviteStatus, setInviteStatus] = useState<"idle" | "creating" | "error">("idle");
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied">("idle");
@@ -29,6 +31,9 @@ export default function FriendsPage() {
     getFriendsList()
       .then(setFriends)
       .catch(() => setFriends([]));
+    listCompatAllowedToMe()
+      .then((ids) => setAllowedToMe(new Set(ids)))
+      .catch(() => setAllowedToMe(new Set()));
   }, [authGate.user]);
 
   if (authGate.configured && (authGate.loading || authGate.redirecting)) {
@@ -151,7 +156,12 @@ export default function FriendsPage() {
 
         <div className="flex flex-col gap-3">
           {friends?.map((friend) => (
-            <FriendCard key={friend.userId} friend={friend} myTypeId={myTypeId} />
+            <FriendCard
+              key={friend.userId}
+              friend={friend}
+              myTypeId={myTypeId}
+              canAutoCompat={allowedToMe.has(friend.userId)}
+            />
           ))}
         </div>
       </div>

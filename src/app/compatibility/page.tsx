@@ -17,6 +17,7 @@ import { PremiumUnlockCard } from "@/components/wallet/PremiumUnlockCard";
 import { useGrowthSession } from "@/lib/useGrowthSession";
 import { calculateSaju } from "@/lib/saju";
 import { computeCompatibility, CompatibilityResult } from "@/lib/compatibility";
+import { getFriendSajuChart } from "@/lib/compatAccess";
 import { getVoucherCount, purchaseBundle, redeemVoucher } from "@/lib/compatibilityVoucher";
 import { CalendarType } from "@/types/user";
 import { PageHeading } from "@/components/common/PageHeading";
@@ -38,9 +39,45 @@ export default function CompatibilityPage() {
   const [bundleStatus, setBundleStatus] = useState<"idle" | "buying">("idle");
   const [bundleError, setBundleError] = useState<string | null>(null);
 
+  const [friendId, setFriendId] = useState<string | null>(null);
+  const [friendLoading, setFriendLoading] = useState(false);
+
   useEffect(() => {
     getVoucherCount().then(setVoucherCount);
+    const id = new URLSearchParams(window.location.search).get("friend");
+    if (id) setFriendId(id);
   }, []);
+
+  // 허용받은 친구라면 생년월일 입력 없이 저장된 사주 원국으로 바로 궁합을 계산한다.
+  const sessionReport = session.report;
+  useEffect(() => {
+    if (!friendId || !sessionReport) return;
+    let cancelled = false;
+    setFriendLoading(true);
+    getFriendSajuChart(friendId)
+      .then((friend) => {
+        if (cancelled) return;
+        if (!friend) {
+          setError("이 친구는 아직 궁합 보기를 허용하지 않았어요. 생년월일을 직접 입력해주세요.");
+          setFriendId(null);
+          return;
+        }
+        setNicknameB(friend.nickname);
+        setResult(computeCompatibility(sessionReport.sajuChart, friend.chart, sessionReport.lptType.quadrant));
+        setPartnerChart(friend.chart);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError("친구 정보를 불러오지 못했어요. 생년월일을 직접 입력해주세요.");
+        setFriendId(null);
+      })
+      .finally(() => {
+        if (!cancelled) setFriendLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [friendId, sessionReport]);
 
   async function handleBuyBundle() {
     setBundleError(null);
@@ -59,6 +96,14 @@ export default function CompatibilityPage() {
     return (
       <div className="mx-auto max-w-xl px-5 py-24 text-center text-sm text-muted">
         불러오는 중입니다…
+      </div>
+    );
+  }
+
+  if (friendLoading && !result) {
+    return (
+      <div className="mx-auto max-w-xl px-5 py-24 text-center text-sm text-muted">
+        친구와의 궁합을 계산하는 중입니다…
       </div>
     );
   }
@@ -233,6 +278,8 @@ export default function CompatibilityPage() {
               setResult(null);
               setPartnerChart(null);
               setError(null);
+              setFriendId(null);
+              setNicknameB("");
             }}
           >
             다른 사람과 다시 확인하기
