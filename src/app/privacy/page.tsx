@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   description: `${BUSINESS_INFO.serviceName} 개인정보처리방침`,
 };
 
-const EFFECTIVE_DATE = "2026-10-29";
+const EFFECTIVE_DATE = "2026-12-02";
 
 export default function PrivacyPage() {
   return (
