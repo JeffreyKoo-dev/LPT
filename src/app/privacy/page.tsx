@@ -158,7 +158,7 @@ export default function PrivacyPage() {
           </p>
           <ul className="list-disc pl-5">
             <li>
-              <span className="font-medium text-foreground">Supabase, Inc.</span> (privacy@supabase.io)
+              <span className="font-medium text-foreground">Supabase, Inc.</span> (privacy@supabase.com)
               <ul className="list-[circle] pl-5">
                 <li>이전 국가: 일본(도쿄 리전, 클라우드 데이터센터)</li>
                 <li>이전 시기·방법: 회원가입 및 서비스 이용 시 암호화된 통신망(HTTPS/TLS)을 통해 수시 전송·저장</li>
